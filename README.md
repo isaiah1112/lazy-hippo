@@ -1,6 +1,7 @@
 ![logo](./logo.png "Lazy Hippo")
 
 [![Python Tests](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml/badge.svg)](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/isaiah1112/lazy-hippo?utm_source=readme&utm_medium=badge)
 
 # lazy-hippo
 
