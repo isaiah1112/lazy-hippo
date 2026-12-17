@@ -13,6 +13,7 @@ from subprocess import CalledProcessError, CompletedProcess, run
 from typing import TypedDict
 
 import click
+from click.core import ParameterSource
 
 
 class StreamInfo(TypedDict, total=False):
@@ -428,26 +429,74 @@ def cli_gif_preview(file: Path, start: int, stop: int, step: int, length: int, f
             raise click.ClickException(f'ffmpeg returned non-zero status combining gifs: {format_command_error(exc)}') from exc
         click.secho(f'Created preview GIF: {output_file}', fg='green')
 
-@cli.command('extract', short_help='Extract Frames')
+@cli.command('extract', short_help='Extract frames or audio')
+@click.option('--mode', type=click.Choice(['frames', 'audio']), default='frames',
+              help='Extract frames (default) or audio')
 @click.option('--step', '-s', default=60, help='Seconds between frames')
 @click.option('--every-frame', default=False, is_flag=True, help='Extract every frame (ignores --step)')
 @click.option('--timestamp/--no-timestamp', is_flag=True, default=True, help='Include timestamp on frame')
 @click.option('--output', '-o', default=Path('extracted_frames'), type=click.Path(file_okay=False, exists=False, path_type=Path),
-              help='Output directory')
+              help='Frame output directory')
+@click.option('--audio-output', type=click.Path(file_okay=True, dir_okay=False, exists=False, path_type=Path),
+              help='Audio output file (default: <input-stem>_audio.mka next to the input)')
 @click.argument('file', type=click.Path(exists=True, dir_okay=False, path_type=Path))
-def cli_extract(file: Path, output: Path, timestamp: bool, every_frame: bool, step: int):
-    """ Extract screen captures on a timed interval
-    """
+def cli_extract(
+    file: Path,
+    mode: str,
+    output: Path,
+    audio_output: Path | None,
+    timestamp: bool,
+    every_frame: bool,
+    step: int,
+):
+    """Extract frames or audio from a video file."""
     ctx = click.get_current_context()
     debug_mode = (ctx.obj or {}).get('debug', False)
+    if mode == 'audio':
+        frame_options = ('step', 'every_frame', 'timestamp', 'output')
+        supplied_options = [
+            option for option in frame_options
+            if ctx.get_parameter_source(option) != ParameterSource.DEFAULT
+        ]
+        if supplied_options:
+            options = ', '.join(f'--{option.replace("_", "-")}' for option in supplied_options)
+            raise click.UsageError(f'{options} can only be used when --mode is frames')
+    elif audio_output is not None:
+        raise click.UsageError('--audio-output can only be used when --mode is audio')
+
     ffmpeg = locate_binary('ffmpeg')
     try:
         video_info = probe_metadata(file, short=False)
     except CalledProcessError as err:
-        raise click.BadArgumentUsage('Unable to determine video duration') from err
+        raise click.ClickException(f'Unable to determine input streams: {format_command_error(err)}') from err
+
+    streams = video_info.get('streams', [])
+    if mode == 'audio':
+        audio_stream = next((stream for stream in streams if stream.get('codec_type') == 'audio'), None)
+        if audio_stream is None:
+            raise click.ClickException(f'No audio stream found in {file}')
+        audio_output = audio_output or file.with_name(f'{file.stem}_audio.mka')
+        audio_output.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [
+            ffmpeg, '-i', str(file), '-map', '0:a:0', '-vn', '-c:a', 'copy', str(audio_output)
+        ]
+        try:
+            run_cmd(cmd)
+        except CalledProcessError as exc:
+            exc.add_note('ffmpeg failed while extracting audio')
+            raise click.ClickException(
+                f'ffmpeg returned non-zero status while extracting audio: {format_command_error(exc)}'
+            ) from exc
+        click.secho(f'Wrote audio to: {audio_output}', fg='green')
+        return
+
+    video_stream = next((stream for stream in streams if stream.get('codec_type') == 'video'), None)
+    if video_stream is None:
+        raise click.ClickException(f'No video stream found in {file}')
+
     other_opts = ['-q:v', '2']
     if every_frame:
-        total_frames = int(video_info['streams'][0].get('nb_frames', 0))
+        total_frames = int(video_stream.get('nb_frames', 0))
         click.echo(f'Extracting every frame will create a {total_frames} files.')
         if not click.confirm('Do you wish to continue?', default=False):
             raise click.Abort()
@@ -471,13 +520,13 @@ def cli_extract(file: Path, output: Path, timestamp: bool, every_frame: bool, st
         try:
             run_cmd(cmd)
         except CalledProcessError as exc:
-                exc.add_note('ffmpeg failed while extracting frames')
-                raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+            exc.add_note('ffmpeg failed while extracting frames')
+            raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
         bar.update(n_steps=total_frames)
 
     if timestamp:
         frame_files = sorted(output.glob('img*.jpg'))
-        frame_rate = get_frame_rate(video_info['streams'][0]) if every_frame else 0.0
+        frame_rate = get_frame_rate(video_stream) if every_frame else 0.0
         for idx, frame_file in enumerate(frame_files):
             if every_frame:
                 timestamp_text = format_hms(idx / frame_rate if frame_rate > 0 else idx)

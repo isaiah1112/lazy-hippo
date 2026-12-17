@@ -509,6 +509,14 @@ class TestCliExtract(unittest.TestCase):
         self.temp_file = tempfile.NamedTemporaryFile(suffix='.mp4', delete=False)
         self.temp_file.close()
         self.output_dir = tempfile.mkdtemp()
+        self.video_metadata = {
+            'format': {'duration': '120.5'},
+            'streams': [{
+                'codec_type': 'video',
+                'nb_frames': '2',
+                'avg_frame_rate': '30/1',
+            }],
+        }
 
     def tearDown(self):
         with contextlib.suppress(OSError):
@@ -522,7 +530,7 @@ class TestCliExtract(unittest.TestCase):
     def test_extract_frames(self, mock_run_cmd, mock_probe, mock_locate):
         """Test extracting frames"""
         mock_locate.return_value = '/usr/bin/ffmpeg'
-        mock_probe.return_value = {'format': {'duration': '120.5'}}
+        mock_probe.return_value = self.video_metadata
         mock_run_cmd.return_value = Mock(returncode=0)
 
         result = self.runner.invoke(lazy_hippo.cli_extract, [
@@ -539,7 +547,7 @@ class TestCliExtract(unittest.TestCase):
     def test_extract_nested_output_path(self, mock_run_cmd, mock_probe, mock_locate):
         """Test that nested output directories are created"""
         mock_locate.return_value = '/usr/bin/ffmpeg'
-        mock_probe.return_value = {'format': {'duration': '120.5'}}
+        mock_probe.return_value = self.video_metadata
         mock_run_cmd.return_value = Mock(returncode=0)
 
         nested_output = Path(self.output_dir) / 'nested' / 'frames'
@@ -560,7 +568,7 @@ class TestCliExtract(unittest.TestCase):
         from PIL import Image
 
         mock_locate.return_value = '/usr/bin/ffmpeg'
-        mock_probe.return_value = {'format': {'duration': '120.5'}}
+        mock_probe.return_value = self.video_metadata
 
         def fake_run(cmd):
             out_pattern = Path(cmd[-1])
@@ -579,6 +587,134 @@ class TestCliExtract(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0)
         self.assertEqual(mock_draw.call_count, 2)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_extract_audio_defaults_to_stream_copy_output(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {'duration': '120.5'},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'aac'}],
+        }
+        mock_run_cmd.return_value = Mock(returncode=0)
+        expected_output = Path(self.temp_file.name).with_name(
+            f'{Path(self.temp_file.name).stem}_audio.mka'
+        )
+
+        result = self.runner.invoke(lazy_hippo.cli_extract, [
+            '--mode', 'audio',
+            self.temp_file.name,
+        ])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        mock_run_cmd.assert_called_once_with([
+            '/usr/bin/ffmpeg', '-i', self.temp_file.name, '-map', '0:a:0',
+            '-vn', '-c:a', 'copy', str(expected_output),
+        ])
+        self.assertIn(str(expected_output), result.output)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_extract_audio_custom_nested_output(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {'duration': '120.5'},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'aac'}],
+        }
+        mock_run_cmd.return_value = Mock(returncode=0)
+        audio_output = Path(self.output_dir) / 'nested' / 'audio.mka'
+
+        result = self.runner.invoke(lazy_hippo.cli_extract, [
+            '--mode', 'audio',
+            '--audio-output', str(audio_output),
+            self.temp_file.name,
+        ])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertTrue(audio_output.parent.exists())
+        self.assertEqual(mock_run_cmd.call_args.args[0][-1], str(audio_output))
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    def test_extract_audio_requires_audio_stream(self, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = self.video_metadata
+
+        result = self.runner.invoke(lazy_hippo.cli_extract, [
+            '--mode', 'audio',
+            self.temp_file.name,
+        ])
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn('No audio stream found', result.output)
+
+    def test_extract_audio_rejects_frame_options(self):
+        result = self.runner.invoke(lazy_hippo.cli_extract, [
+            '--mode', 'audio',
+            '--every-frame',
+            self.temp_file.name,
+        ])
+
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn('--every-frame can only be used', result.output)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_extract_audio_reports_ffmpeg_failure(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {'duration': '120.5'},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'aac'}],
+        }
+        mock_run_cmd.side_effect = CalledProcessError(1, 'ffmpeg', stderr='Unsupported codec')
+
+        result = self.runner.invoke(lazy_hippo.cli_extract, [
+            '--mode', 'audio',
+            self.temp_file.name,
+        ])
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn('Unsupported codec', result.output)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    def test_extract_frames_requires_video_stream(self, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {'duration': '120.5'},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'aac'}],
+        }
+
+        result = self.runner.invoke(lazy_hippo.cli_extract, [self.temp_file.name])
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn('No video stream found', result.output)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_extract_every_frame_uses_video_stream_metadata(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {'duration': '120.5'},
+            'streams': [
+                {'codec_type': 'audio', 'codec_name': 'aac'},
+                {'codec_type': 'video', 'nb_frames': '2', 'avg_frame_rate': '30/1'},
+            ],
+        }
+        mock_run_cmd.return_value = Mock(returncode=0)
+
+        result = self.runner.invoke(
+            lazy_hippo.cli_extract,
+            ['--every-frame', '--no-timestamp', '-o', self.output_dir, self.temp_file.name],
+            input='y\n',
+        )
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        self.assertIn('2 files', result.output)
 
 
 if __name__ == '__main__':
