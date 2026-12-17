@@ -1,10 +1,9 @@
-""" Utility for manipulating video files without re-encoding
-"""
+"""Utility for manipulating video files without re-encoding"""
+
 import contextlib
 import json
 import logging
 import shutil
-import sys
 import tempfile
 from collections.abc import Sequence
 from pathlib import Path
@@ -37,6 +36,7 @@ class ProbeMetadata(TypedDict):
     format: FormatInfo
     streams: list[StreamInfo]
 
+
 log = logging.getLogger(__name__)
 log_handler = logging.StreamHandler()
 log_handler.setFormatter(logging.Formatter('%(levelname)s:%(funcName)s:%(message)s'))
@@ -46,19 +46,21 @@ log.propagate = False  # Keeps our messages out of the root logger.
 
 
 class TimeStamp(click.ParamType):
-    name = "timestamp"
+    name = 'timestamp'
     MAX_COMPONENTS = 3  # HH:MM:SS
 
     def convert(self, value, param, ctx):
         """Convert various timestamp formats to seconds.
-        
+
         Accepts:
         - Integer (seconds, or -1 for auto-detect)
         - String in format 'SS', 'MM:SS', or 'HH:MM:SS'
         """
         if isinstance(value, int):
             if value < -1:
-                self.fail(f'{value} must be non-negative or -1 for auto-detect', param, ctx)
+                self.fail(
+                    f'{value} must be non-negative or -1 for auto-detect', param, ctx
+                )
             return value
 
         if not isinstance(value, str):
@@ -69,9 +71,13 @@ class TimeStamp(click.ParamType):
             self.fail(f'{value!r} is not a valid timestamp string', param, ctx)
 
         components = value.split(':')
-        
+
         if len(components) > self.MAX_COMPONENTS:
-            self.fail(f'{value!r} has too many components (max {self.MAX_COMPONENTS})', param, ctx)
+            self.fail(
+                f'{value!r} has too many components (max {self.MAX_COMPONENTS})',
+                param,
+                ctx,
+            )
 
         try:
             # Validate and convert each component
@@ -79,18 +85,25 @@ class TimeStamp(click.ParamType):
             for component in components:
                 val = int(component)
                 if val < 0:
-                    self.fail(f'timestamp component cannot be negative: {component!r}', param, ctx)
+                    self.fail(
+                        f'timestamp component cannot be negative: {component!r}',
+                        param,
+                        ctx,
+                    )
                 int_components.append(val)
-            
+
             # Convert to seconds (reverse the list: SS, MM:SS, HH:MM:SS)
-            total_seconds = sum(val * (60 ** idx) for idx, val in enumerate(reversed(int_components)))
+            total_seconds = sum(
+                val * (60**idx) for idx, val in enumerate(reversed(int_components))
+            )
             return total_seconds
-            
+
         except ValueError:
             self.fail(f'{value!r} is not a valid timestamp string', param, ctx)
 
 
 TIME_STAMP = TimeStamp()
+
 
 def locate_binary(command: str) -> str:
     """Attempt to locate a binary using the system PATH.
@@ -106,10 +119,11 @@ def locate_binary(command: str) -> str:
         raise click.UsageError(f'Unable to locate {command}. Is it installed?')
     log.info(path)
     return path
-    
+
+
 def probe_metadata(video_file: Path, short: bool = True) -> ProbeMetadata:
-    """ Use `ffprobe` to extract video metadata
-    
+    """Use `ffprobe` to extract video metadata
+
     :param video_file: Path to video file
     :type video_file: pathlib.Path
     :param short: Only return `format` info (Default: True)
@@ -120,13 +134,30 @@ def probe_metadata(video_file: Path, short: bool = True) -> ProbeMetadata:
     """
     ffprobe = locate_binary('ffprobe')
     if short:
-        cmd = [ffprobe, '-v', 'quiet', '-print_format', 'json', '-show_format', str(video_file)]
+        cmd = [
+            ffprobe,
+            '-v',
+            'quiet',
+            '-print_format',
+            'json',
+            '-show_format',
+            str(video_file),
+        ]
     else:
-        cmd = [ffprobe, '-v', 'quiet', '-print_format', 'json', '-show_format', '-show_streams', str(video_file)]
+        cmd = [
+            ffprobe,
+            '-v',
+            'quiet',
+            '-print_format',
+            'json',
+            '-show_format',
+            '-show_streams',
+            str(video_file),
+        ]
     video_metadata = run_cmd(cmd)
     return json.loads(video_metadata.stdout)
-    
-    
+
+
 def run_cmd(cmd: Sequence[str] | str) -> CompletedProcess:
     """Run a command without a shell and capture its output.
 
@@ -163,7 +194,7 @@ def format_command_error(exc: CalledProcessError) -> str:
 
 
 def format_hms(seconds: float) -> str:
-    total_seconds = max(0, int(round(seconds)))
+    total_seconds = max(0, round(seconds))
     hours = total_seconds // 3600
     minutes = (total_seconds % 3600) // 60
     secs = total_seconds % 60
@@ -174,6 +205,7 @@ def format_hms(seconds: float) -> str:
 
 def draw_timestamp_on_image(image_path: Path, timestamp: str) -> None:
     from PIL import Image, ImageDraw, ImageFont
+
     with Image.open(image_path) as image:
         image = image.convert('RGB')
         draw = ImageDraw.Draw(image)
@@ -193,7 +225,12 @@ def draw_timestamp_on_image(image_path: Path, timestamp: str) -> None:
         bottom_offset = 10
         y = image.height - text_height - padding - bottom_offset
         draw.rectangle(
-            [x - padding, y - padding, x + text_width + padding, y + text_height + padding],
+            [
+                x - padding,
+                y - padding,
+                x + text_width + padding,
+                y + text_height + padding,
+            ],
             fill=(0, 0, 0),
         )
         draw.text((x, y), timestamp, fill='white', font=font)
@@ -220,8 +257,7 @@ def get_frame_rate(stream: StreamInfo) -> float:
 @click.option('--verbose', '-v', count=True, help='Increase debug verbosity')
 @click.pass_context
 def cli(ctx: click.Context, debug: bool, verbose: int):
-    """ Easily work with video files
-    """
+    """Easily work with video files"""
     ctx.ensure_object(dict)
     ctx.obj['debug'] = debug
     if debug:
@@ -231,78 +267,136 @@ def cli(ctx: click.Context, debug: bool, verbose: int):
 
 
 @cli.command('split', short_help='Split a video file')
-@click.option('--chunk', '-C', nargs=2, multiple=True, type=TimeStamp(),
-              help='Start/Stop timestamps of video to extract')
+@click.option(
+    '--chunk',
+    '-C',
+    nargs=2,
+    multiple=True,
+    type=TimeStamp(),
+    help='Start/Stop timestamps of video to extract',
+)
 @click.option('--every', '-E', type=int, default=0, help='Length of each chunk')
 @click.argument('file', type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def cli_split(file: Path, every: int, chunk: tuple[tuple[int, int], ...]):
-    """ Chop a video into smaller videos based on timestamps or every N seconds
-    """
+    """Chop a video into smaller videos based on timestamps or every N seconds"""
     ffmpeg = locate_binary('ffmpeg')
     if every > 0 and len(chunk) > 0:
         raise click.UsageError('Multiple operations are not supported')
-    
+
     input_file = str(file)
     if len(chunk) > 0:
         for idx, time_range in enumerate(chunk):
             start_time, end_time = time_range
             if end_time < start_time:
-                raise click.UsageError(f'Chunk {idx} end time {end_time} is before start time {start_time}')
+                raise click.UsageError(
+                    f'Chunk {idx} end time {end_time} is before start time {start_time}'
+                )
             click.echo(f'Processing chunk {idx} from {start_time} to {end_time}...')
             new_file = str(file.with_name(f'{file.stem}-{idx}{file.suffix}'))
-            cmd = [ffmpeg, '-y', '-ss', str(start_time), '-to', str(end_time), '-i', input_file, '-c', 'copy', new_file]
+            cmd = [
+                ffmpeg,
+                '-y',
+                '-ss',
+                str(start_time),
+                '-to',
+                str(end_time),
+                '-i',
+                input_file,
+                '-c',
+                'copy',
+                new_file,
+            ]
             try:
                 run_cmd(cmd)
             except CalledProcessError as exc:
-                raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+                raise click.ClickException(
+                    f'ffmpeg returned non-zero status: {format_command_error(exc)}'
+                ) from exc
     elif every > 0:
         click.secho(f'Splitting video every {every} seconds...')
         new_file = str(file.with_name(f'{file.stem}-%03d{file.suffix}'))
-        cmd = [ffmpeg, '-i', input_file, '-c', 'copy', '-map', '0', '-f', 'segment', '-segment_time', str(every), '-reset_timestamps', '1', '-segment_format_options', 'movflags=+faststart', new_file]
+        cmd = [
+            ffmpeg,
+            '-i',
+            input_file,
+            '-c',
+            'copy',
+            '-map',
+            '0',
+            '-f',
+            'segment',
+            '-segment_time',
+            str(every),
+            '-reset_timestamps',
+            '1',
+            '-segment_format_options',
+            'movflags=+faststart',
+            new_file,
+        ]
         try:
             run_cmd(cmd)
         except CalledProcessError as exc:
-            raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+            raise click.ClickException(
+                f'ffmpeg returned non-zero status: {format_command_error(exc)}'
+            ) from exc
         else:
             click.secho(f'Split of file {input_file} completed...', fg='green')
 
 
 @cli.command('join', short_help='Join video files')
-@click.option('output', '-o', type=click.Path(exists=False, dir_okay=False, path_type=Path), required=True,
-              help='Path to output file')
-@click.argument('file', nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    'output',
+    '-o',
+    type=click.Path(exists=False, dir_okay=False, path_type=Path),
+    required=True,
+    help='Path to output file',
+)
+@click.argument(
+    'file', nargs=-1, type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
 def cli_join(output: Path, file: tuple[Path, ...]):
-    """ Join multiple files into a single file without re-encoding
-    """
+    """Join multiple files into a single file without re-encoding"""
     ffmpeg = locate_binary('ffmpeg')
     if len(file) == 0:
         raise click.UsageError('At least one input file is required')
     with tempfile.NamedTemporaryFile('w', suffix='.txt', delete=False) as tf:
         for f in file:
-            tf.write(f"file {quote(str(f))}\n")
+            tf.write(f'file {quote(str(f))}\n')
     new_file = str(output)
     cmd = [ffmpeg, '-y', '-f', 'concat', '-i', tf.name, '-c', 'copy', new_file]
     try:
         run_cmd(cmd)
     except CalledProcessError as exc:
-        raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+        raise click.ClickException(
+            f'ffmpeg returned non-zero status: {format_command_error(exc)}'
+        ) from exc
     else:
         click.secho(f'Joined {len(file)} files into {output}', fg='green')
     finally:
         # Use Path.unlink with missing_ok to avoid race conditions
         Path(tf.name).unlink(missing_ok=True)
 
+
 @cli.command('info', short_help='Get Video Metadata')
-@click.option('--format', '-f', type=click.Choice(['txt', 'json']), default='txt', help='Format of output')
-@click.argument('file', nargs=1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    '--format',
+    '-f',
+    type=click.Choice(['txt', 'json']),
+    default='txt',
+    help='Format of output',
+)
+@click.argument(
+    'file', nargs=1, type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
 def cli_info(file: Path, format: str):
-    """ Get video stream and format metadata from a file using 'ffprobe'
-    """
+    """Get video stream and format metadata from a file using 'ffprobe'"""
     try:
         video_info = probe_metadata(file, short=False)
     except CalledProcessError as exc:
         exc.add_note('ffprobe failed when obtaining video metadata')
-        raise click.ClickException(f'ffprobe returned non-zero status: {format_command_error(exc)}') from exc
+        raise click.ClickException(
+            f'ffprobe returned non-zero status: {format_command_error(exc)}'
+        ) from exc
     if format == 'json':
         click.echo(json.dumps(video_info, indent=2))
         return
@@ -312,20 +406,22 @@ def cli_info(file: Path, format: str):
             return 'N/A'
         match key:
             case 'size':
-                return f"{round(int(val) / (1024 * 1024))}MB"
+                return f'{round(int(val) / (1024 * 1024))}MB'
             case 'duration':
-                return f"{round(float(val))}s"
+                return f'{round(float(val))}s'
             case 'bit_rate':
-                return f"{round(int(val) / 1000)}kb/s"
+                return f'{round(int(val) / 1000)}kb/s'
             case _:
                 return str(val)
 
     format_entries = ['filename', 'duration', 'size', 'bit_rate']
     fmt = video_info.get('format', {})
     for k in format_entries:
-        click.echo(f"{k}: {format_field(k, fmt.get(k))}")
+        click.echo(f'{k}: {format_field(k, fmt.get(k))}')
 
-    video_streams = [s for s in video_info.get('streams', []) if s.get('codec_type') == 'video']
+    video_streams = [
+        s for s in video_info.get('streams', []) if s.get('codec_type') == 'video'
+    ]
     if not video_streams:
         click.echo('No video stream found')
         return
@@ -338,10 +434,19 @@ def cli_info(file: Path, format: str):
     for key, value in stream_entries:
         if value is not None:
             click.echo(f'{key}: {value}')
-    
+
+
 @cli.command('repack', short_help='Change Media Container')
-@click.option('--format', '-f', type=click.Choice(['mkv', 'mp4', 'm4a']), default='mp4', help='Format of output')
-@click.argument('file', nargs=1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
+@click.option(
+    '--format',
+    '-f',
+    type=click.Choice(['mkv', 'mp4', 'm4a']),
+    default='mp4',
+    help='Format of output',
+)
+@click.argument(
+    'file', nargs=1, type=click.Path(exists=True, dir_okay=False, path_type=Path)
+)
 def cli_repack(file: Path, format: str):
     """Repackage video or audio without re-encoding."""
     ffmpeg = locate_binary('ffmpeg')
@@ -357,7 +462,9 @@ def cli_repack(file: Path, format: str):
             ) from exc
         streams = media_info.get('streams', [])
         if any(stream.get('codec_type') == 'video' for stream in streams):
-            raise click.UsageError('M4A output is audio-only; video-containing inputs cannot be repacked to M4A')
+            raise click.UsageError(
+                'M4A output is audio-only; video-containing inputs cannot be repacked to M4A'
+            )
         if not any(stream.get('codec_type') == 'audio' for stream in streams):
             raise click.ClickException(f'No audio stream found in {file}')
         cmd = [ffmpeg, '-i', input_file, '-map', '0:a', '-vn', '-c:a', 'copy', new_file]
@@ -370,20 +477,24 @@ def cli_repack(file: Path, format: str):
         with contextlib.suppress(Exception):
             Path(new_file).unlink(missing_ok=True)
         exc.add_note('ffmpeg failed during repackaging')
-        raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+        raise click.ClickException(
+            f'ffmpeg returned non-zero status: {format_command_error(exc)}'
+        ) from exc
     click.secho(f'Repackaged: {file} to: {new_file}', fg='green')
-    
+
+
 @cli.command('gif-preview', short_help='Create a GIF')
 @click.option('--start', default=0, type=TimeStamp(), help='Starting timestamp')
 @click.option('--stop', default=-1, type=TimeStamp(), help='Ending timestamp')
 @click.option('--step', default=60, help='Seconds between extraction')
 @click.option('--length', default=3, help='Seconds to extract')
-@click.option('--fps', default=5, help="Frames Per Second")
+@click.option('--fps', default=5, help='Frames Per Second')
 @click.option('--scale', default=320, help='Height of GIF in pixels')
 @click.argument('file', type=click.Path(exists=True, dir_okay=False, path_type=Path))
-def cli_gif_preview(file: Path, start: int, stop: int, step: int, length: int, fps: int, scale: int):
-    """ Generate a GIF from a video
-    """
+def cli_gif_preview(
+    file: Path, start: int, stop: int, step: int, length: int, fps: int, scale: int
+):
+    """Generate a GIF from a video"""
     ctx = click.get_current_context()
     debug_mode = (ctx.obj or {}).get('debug', False)
     ffmpeg = locate_binary('ffmpeg')
@@ -408,7 +519,9 @@ def cli_gif_preview(file: Path, start: int, stop: int, step: int, length: int, f
         try:
             video_info = probe_metadata(file)
         except CalledProcessError as err:
-            raise click.BadArgumentUsage('Unable to determine duration of video file. Please specify --stop manually') from err
+            raise click.BadArgumentUsage(
+                'Unable to determine duration of video file. Please specify --stop manually'
+            ) from err
         stop = round(float(video_info['format']['duration']))
     if start >= stop:
         raise click.BadOptionUsage('start', '--start must be before --stop')
@@ -421,38 +534,94 @@ def cli_gif_preview(file: Path, start: int, stop: int, step: int, length: int, f
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         log.info(f'Generating gif previews in: {tmp_dir}')
-        with open(tmp_dir / 'files.txt', 'w') as tmp_file, click.progressbar(length=gif_count, label='Generating gifs', hidden=debug_mode) as bar:
+        with (
+            open(tmp_dir / 'files.txt', 'w') as tmp_file,
+            click.progressbar(
+                length=gif_count, label='Generating gifs', hidden=debug_mode
+            ) as bar,
+        ):
             while start < stop:
                 gif_file = tmp_dir / f'{start}.gif'
                 tmp_file.write(f'file {quote(str(gif_file))}\n')
-                cmd = [ffmpeg, '-i', str(input_file), '-ss', str(start), '-t', str(length), '-vf', video_filter, '-loop', '1', str(gif_file)]
+                cmd = [
+                    ffmpeg,
+                    '-i',
+                    str(input_file),
+                    '-ss',
+                    str(start),
+                    '-t',
+                    str(length),
+                    '-vf',
+                    video_filter,
+                    '-loop',
+                    '1',
+                    str(gif_file),
+                ]
                 try:
                     run_cmd(cmd)
                 except CalledProcessError as exc:
                     exc.add_note('ffmpeg failed while generating GIF segments')
-                    raise click.ClickException(f'ffmpeg returned non-zero status building gifs: {format_command_error(exc)}') from exc
+                    raise click.ClickException(
+                        f'ffmpeg returned non-zero status building gifs: {format_command_error(exc)}'
+                    ) from exc
                 log.info(f'Wrote: {gif_file}')
                 start += step
                 bar.update(1)
         log.info('Combining gif previews into single file')
-        cmd = [ffmpeg, '-f', 'concat', '-safe', '0', '-i', tmp_file.name, '-ignore_loop', '1', str(output_file)]
+        cmd = [
+            ffmpeg,
+            '-f',
+            'concat',
+            '-safe',
+            '0',
+            '-i',
+            tmp_file.name,
+            '-ignore_loop',
+            '1',
+            str(output_file),
+        ]
         try:
             run_cmd(cmd)
         except CalledProcessError as exc:
             exc.add_note('ffmpeg failed while concatenating GIF previews')
-            raise click.ClickException(f'ffmpeg returned non-zero status combining gifs: {format_command_error(exc)}') from exc
+            raise click.ClickException(
+                f'ffmpeg returned non-zero status combining gifs: {format_command_error(exc)}'
+            ) from exc
         click.secho(f'Created preview GIF: {output_file}', fg='green')
 
+
 @cli.command('extract', short_help='Extract frames or audio')
-@click.option('--mode', type=click.Choice(['frames', 'audio']), default='frames',
-              help='Extract frames (default) or audio')
+@click.option(
+    '--mode',
+    type=click.Choice(['frames', 'audio']),
+    default='frames',
+    help='Extract frames (default) or audio',
+)
 @click.option('--step', '-s', default=60, help='Seconds between frames')
-@click.option('--every-frame', default=False, is_flag=True, help='Extract every frame (ignores --step)')
-@click.option('--timestamp/--no-timestamp', is_flag=True, default=True, help='Include timestamp on frame')
-@click.option('--output', '-o', default=Path('extracted_frames'), type=click.Path(file_okay=False, exists=False, path_type=Path),
-              help='Frame output directory')
-@click.option('--audio-output', type=click.Path(file_okay=True, dir_okay=False, exists=False, path_type=Path),
-              help='Audio output file (default: <input-stem>_audio.mka next to the input)')
+@click.option(
+    '--every-frame',
+    default=False,
+    is_flag=True,
+    help='Extract every frame (ignores --step)',
+)
+@click.option(
+    '--timestamp/--no-timestamp',
+    is_flag=True,
+    default=True,
+    help='Include timestamp on frame',
+)
+@click.option(
+    '--output',
+    '-o',
+    default=Path('extracted_frames'),
+    type=click.Path(file_okay=False, exists=False, path_type=Path),
+    help='Frame output directory',
+)
+@click.option(
+    '--audio-output',
+    type=click.Path(file_okay=True, dir_okay=False, exists=False, path_type=Path),
+    help='Audio output file (default: <input-stem>_audio.mka next to the input)',
+)
 @click.argument('file', type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def cli_extract(
     file: Path,
@@ -469,11 +638,14 @@ def cli_extract(
     if mode == 'audio':
         frame_options = ('step', 'every_frame', 'timestamp', 'output')
         supplied_options = [
-            option for option in frame_options
+            option
+            for option in frame_options
             if ctx.get_parameter_source(option) != ParameterSource.DEFAULT
         ]
         if supplied_options:
-            options = ', '.join(f'--{option.replace("_", "-")}' for option in supplied_options)
+            options = ', '.join(
+                f'--{option.replace("_", "-")}' for option in supplied_options
+            )
             raise click.UsageError(f'{options} can only be used when --mode is frames')
     elif audio_output is not None:
         raise click.UsageError('--audio-output can only be used when --mode is audio')
@@ -482,17 +654,29 @@ def cli_extract(
     try:
         video_info = probe_metadata(file, short=False)
     except CalledProcessError as err:
-        raise click.ClickException(f'Unable to determine input streams: {format_command_error(err)}') from err
+        raise click.ClickException(
+            f'Unable to determine input streams: {format_command_error(err)}'
+        ) from err
 
     streams = video_info.get('streams', [])
     if mode == 'audio':
-        audio_stream = next((stream for stream in streams if stream.get('codec_type') == 'audio'), None)
+        audio_stream = next(
+            (stream for stream in streams if stream.get('codec_type') == 'audio'), None
+        )
         if audio_stream is None:
             raise click.ClickException(f'No audio stream found in {file}')
         audio_output = audio_output or file.with_name(f'{file.stem}_audio.mka')
         audio_output.parent.mkdir(parents=True, exist_ok=True)
         cmd = [
-            ffmpeg, '-i', str(file), '-map', '0:a:0', '-vn', '-c:a', 'copy', str(audio_output)
+            ffmpeg,
+            '-i',
+            str(file),
+            '-map',
+            '0:a:0',
+            '-vn',
+            '-c:a',
+            'copy',
+            str(audio_output),
         ]
         try:
             run_cmd(cmd)
@@ -504,7 +688,9 @@ def cli_extract(
         click.secho(f'Wrote audio to: {audio_output}', fg='green')
         return
 
-    video_stream = next((stream for stream in streams if stream.get('codec_type') == 'video'), None)
+    video_stream = next(
+        (stream for stream in streams if stream.get('codec_type') == 'video'), None
+    )
     if video_stream is None:
         raise click.ClickException(f'No video stream found in {file}')
 
@@ -530,12 +716,18 @@ def cli_extract(
     log.info('Creating output directory')
     output.mkdir(parents=True, exist_ok=True)
     log.info('Extracting frames')
-    with click.progressbar(label=f'Extracting {total_frames} frames', length=total_frames, hidden=debug_mode) as bar:
+    with click.progressbar(
+        label=f'Extracting {total_frames} frames',
+        length=total_frames,
+        hidden=debug_mode,
+    ) as bar:
         try:
             run_cmd(cmd)
         except CalledProcessError as exc:
             exc.add_note('ffmpeg failed while extracting frames')
-            raise click.ClickException(f'ffmpeg returned non-zero status: {format_command_error(exc)}') from exc
+            raise click.ClickException(
+                f'ffmpeg returned non-zero status: {format_command_error(exc)}'
+            ) from exc
         bar.update(n_steps=total_frames)
 
     if timestamp:
