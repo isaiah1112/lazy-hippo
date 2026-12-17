@@ -1,6 +1,7 @@
 ![logo](./logo.png "Lazy Hippo")
 
 [![Python Tests](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml/badge.svg)](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml)
+[![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/isaiah1112/lazy-hippo?utm_source=readme&utm_medium=badge)
 
 # lazy-hippo
 
@@ -82,7 +83,7 @@ Subcommands:
 - join — concatenate multiple files
 - repack — change container (no re-encoding)
 - gif-preview — generate a preview GIF
-- extract — save periodic frames (default output directory is `extracted_frames/`)
+- extract — save periodic frames or copy audio from a video
 
 ### Info
 Get basic human-readable metadata (use `-f json` for full JSON output):
@@ -134,12 +135,19 @@ lazy-hippo join -o joined-video.mp4 part1.mp4 part2.mp4 part3.mp4
 ```
 
 ### Repack
-Change the container without re-encoding:
+Change the container without re-encoding. Video can be repacked between MKV and MP4, and audio-only Matroska files can be repacked to M4A:
 
 ```bash
 lazy-hippo repack -f mp4 input.mkv
 # -> input.mp4
 ```
+
+```bash
+lazy-hippo repack -f m4a input_audio.mka
+# -> input_audio.m4a
+```
+
+M4A output is audio-only; video-containing inputs are rejected rather than silently dropping video. Repacking copies audio without re-encoding. If the source codec is not supported by the M4A container, FFmpeg reports the error.
 
 ### GIF-Preview
 Create a preview GIF composed of short clips across the video. Defaults: 3s clips, 5 fps, 320px height, 60s intervals.
@@ -151,7 +159,7 @@ lazy-hippo gif-preview input.mp4
 Options include `--start`, `--stop`, `--length`, `--fps`, `--scale`, and `--step`. Use `--help` for details.
 
 ### Extract
-Extract frames at specified intervals into an `extracted_frames/` directory by default. You can also specify a custom output directory with `-o`, including nested paths:
+Extract frames at specified intervals into an `extracted_frames/` directory by default. You can specify a custom output directory with `-o`, including nested paths:
 
 ```bash
 lazy-hippo extract input.mp4
@@ -160,6 +168,20 @@ lazy-hippo extract input.mp4
 ```bash
 lazy-hippo extract -o outputs/frames input.mp4
 ```
+
+To extract the first audio stream without re-encoding, use `--mode audio`. By default, the audio is written beside the input as `<input-stem>_audio.mka`:
+
+```bash
+lazy-hippo extract --mode audio input.mp4
+```
+
+Specify a different audio output file with `--audio-output`:
+
+```bash
+lazy-hippo extract --mode audio --audio-output outputs/sound.mka input.mp4
+```
+
+Audio extraction uses stream copy, so the output container must support the source audio codec. The default Matroska Audio (`.mka`) container supports a broad range of audio codecs. Frame-only options such as `--step` and `--every-frame` are not accepted in audio mode.
 
 ## Contributing
 - Fork the repo, create a feature branch, add tests, and open a PR.
