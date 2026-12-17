@@ -443,7 +443,7 @@ class TestCliRepack(unittest.TestCase):
         self.temp_path = Path(self.temp_file.name)
 
     def tearDown(self):
-        for ext in ['.mp4', '.mkv']:
+        for ext in ['.mp4', '.mkv', '.mka', '.m4a']:
             with contextlib.suppress(OSError):
                 os.remove(self.temp_path.with_suffix(ext))
 
@@ -461,6 +461,77 @@ class TestCliRepack(unittest.TestCase):
 
         self.assertEqual(result.exit_code, 0)
         self.assertIn('Repackaged', result.output)
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_repack_audio_to_m4a_copies_audio_streams(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'opus'}],
+        }
+        mock_run_cmd.return_value = Mock(returncode=0)
+        input_file = self.temp_path.with_suffix('.mka')
+        input_file.touch()
+        output_file = input_file.with_suffix('.m4a')
+
+        result = self.runner.invoke(lazy_hippo.cli_repack, [
+            '-f', 'm4a',
+            str(input_file),
+        ])
+
+        self.assertEqual(result.exit_code, 0, result.output)
+        mock_run_cmd.assert_called_once_with([
+            '/usr/bin/ffmpeg', '-i', str(input_file), '-map', '0:a',
+            '-vn', '-c:a', 'copy', str(output_file),
+        ])
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_repack_to_m4a_rejects_video_input(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {},
+            'streams': [
+                {'codec_type': 'video', 'codec_name': 'h264'},
+                {'codec_type': 'audio', 'codec_name': 'aac'},
+            ],
+        }
+
+        result = self.runner.invoke(lazy_hippo.cli_repack, [
+            '-f', 'm4a',
+            str(self.temp_path),
+        ])
+
+        self.assertEqual(result.exit_code, 2)
+        self.assertIn('M4A output is audio-only', result.output)
+        mock_run_cmd.assert_not_called()
+
+    @patch('lazy_hippo.locate_binary')
+    @patch('lazy_hippo.probe_metadata')
+    @patch('lazy_hippo.run_cmd')
+    def test_repack_to_m4a_reports_ffmpeg_codec_errors(self, mock_run_cmd, mock_probe, mock_locate):
+        mock_locate.return_value = '/usr/bin/ffmpeg'
+        mock_probe.return_value = {
+            'format': {},
+            'streams': [{'codec_type': 'audio', 'codec_name': 'opus'}],
+        }
+        mock_run_cmd.side_effect = CalledProcessError(
+            1, 'ffmpeg', stderr='Could not write header for output file'
+        )
+        input_file = self.temp_path.with_suffix('.mka')
+        input_file.touch()
+
+        result = self.runner.invoke(lazy_hippo.cli_repack, [
+            '-f', 'm4a',
+            str(input_file),
+        ])
+
+        self.assertEqual(result.exit_code, 1)
+        self.assertIn('Could not write header', result.output)
+        mock_run_cmd.assert_called_once()
 
 
 class TestCliGifPreview(unittest.TestCase):

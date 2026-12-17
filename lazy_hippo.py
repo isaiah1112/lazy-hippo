@@ -339,16 +339,30 @@ def cli_info(file: Path, format: str):
         if value is not None:
             click.echo(f'{key}: {value}')
     
-@cli.command('repack', short_help='Change Video Container')
-@click.option('--format', '-f', type=click.Choice(['mkv', 'mp4']), default='mp4', help='Format of output')
+@cli.command('repack', short_help='Change Media Container')
+@click.option('--format', '-f', type=click.Choice(['mkv', 'mp4', 'm4a']), default='mp4', help='Format of output')
 @click.argument('file', nargs=1, type=click.Path(exists=True, dir_okay=False, path_type=Path))
 def cli_repack(file: Path, format: str):
-    """ Repackage a video into a different container type
-    """
+    """Repackage video or audio without re-encoding."""
     ffmpeg = locate_binary('ffmpeg')
     input_file = str(file)
     new_file = str(file.with_suffix('.' + format))
-    cmd = [ffmpeg, '-i', input_file, '-c:v', 'copy', '-c:a', 'copy', new_file]
+    if format == 'm4a':
+        try:
+            media_info = probe_metadata(file, short=False)
+        except CalledProcessError as exc:
+            exc.add_note('ffprobe failed while checking streams for M4A repacking')
+            raise click.ClickException(
+                f'ffprobe returned non-zero status: {format_command_error(exc)}'
+            ) from exc
+        streams = media_info.get('streams', [])
+        if any(stream.get('codec_type') == 'video' for stream in streams):
+            raise click.UsageError('M4A output is audio-only; video-containing inputs cannot be repacked to M4A')
+        if not any(stream.get('codec_type') == 'audio' for stream in streams):
+            raise click.ClickException(f'No audio stream found in {file}')
+        cmd = [ffmpeg, '-i', input_file, '-map', '0:a', '-vn', '-c:a', 'copy', new_file]
+    else:
+        cmd = [ffmpeg, '-i', input_file, '-c:v', 'copy', '-c:a', 'copy', new_file]
     try:
         run_cmd(cmd)
     except CalledProcessError as exc:

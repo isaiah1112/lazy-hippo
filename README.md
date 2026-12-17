@@ -135,12 +135,19 @@ lazy-hippo join -o joined-video.mp4 part1.mp4 part2.mp4 part3.mp4
 ```
 
 ### Repack
-Change the container without re-encoding:
+Change the container without re-encoding. Video can be repacked between MKV and MP4, and audio-only Matroska files can be repacked to M4A:
 
 ```bash
 lazy-hippo repack -f mp4 input.mkv
 # -> input.mp4
 ```
+
+```bash
+lazy-hippo repack -f m4a input_audio.mka
+# -> input_audio.m4a
+```
+
+M4A output is audio-only; video-containing inputs are rejected rather than silently dropping video. Repacking copies audio without re-encoding. If the source codec is not supported by the M4A container, FFmpeg reports the error.
 
 ### GIF-Preview
 Create a preview GIF composed of short clips across the video. Defaults: 3s clips, 5 fps, 320px height, 60s intervals.
