@@ -1,6 +1,9 @@
 ![logo](./logo.png "Lazy Hippo")
 
-[![Python Tests](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml/badge.svg)](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml)
+[![CI](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml/badge.svg)](https://github.com/isaiah1112/lazy-hippo/actions/workflows/lint-and-test.yml)
+[![PyPI version](https://img.shields.io/pypi/v/lazy-hippo.svg)](https://pypi.org/project/lazy-hippo/)
+[![Python versions](https://img.shields.io/pypi/pyversions/lazy-hippo.svg)](https://pypi.org/project/lazy-hippo/)
+[![License](https://img.shields.io/github/license/isaiah1112/lazy-hippo.svg)](./LICENSE)
 [![Architecture diagram](https://gitdiagram.com/diagram-badge.svg)](https://gitdiagram.com/isaiah1112/lazy-hippo?utm_source=readme&utm_medium=badge)
 
 # lazy-hippo
