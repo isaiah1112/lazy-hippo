@@ -1,3 +1,3 @@
 # Copilot Instructions
 
-Use the repository-wide guidance in [AGENTS.md](../AGENTS.md) as the source of truth for project conventions, Python support, development commands, and CLI behavior. Keep project-specific instructions there rather than duplicating them in this file.
+Before working in this repository, read [AGENTS.md](../AGENTS.md). It is the source of truth for project conventions, supported Python versions, development commands, CLI behavior, branching, and releases. Keep durable project-specific guidance there rather than duplicating it in this file.

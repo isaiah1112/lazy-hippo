@@ -19,6 +19,7 @@
   - gif-preview
   - extract
 - Contributing
+- Releasing
 - License
 - Supported Python Versions
 
@@ -192,7 +193,7 @@ Audio extraction uses stream copy, so the output container must support the sour
 - Merge release-ready changes into `master`; CI must pass before creating a release tag.
 - Versions come from tags named `vMAJOR.MINOR.PATCH` (for example, `v2.2.0`).
 - To stage a development build, manually run the **Publish to TestPyPI** workflow on `master`.
-- Push a version tag to trigger the PyPI release workflow. It publishes to PyPI, then creates a GitHub Release with generated notes.
+- Push a `vMAJOR.MINOR.PATCH` tag that points to `master` to trigger the PyPI release workflow. It publishes to PyPI, then creates a GitHub Release with generated notes.
 
 ## License
 MIT License
