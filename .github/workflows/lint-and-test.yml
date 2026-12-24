@@ -3,12 +3,10 @@ name: Lint and test
 on:
   push:
     branches:
-      - main
-      - develop
+      - master
   pull_request:
     branches:
-      - main
-      - develop
+      - master
   workflow_dispatch:
 
 permissions:
@@ -24,6 +22,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python 3.15
         uses: actions/setup-python@v7
@@ -44,10 +44,36 @@ jobs:
         run: uv sync --group test
 
       - name: Lint with ruff
-        run: uv run --group test ruff check lazy_hippo.py
+        run: |
+          uv run --group test ruff format --check lazy_hippo.py .github/scripts/check_dist_version.py
+          uv run --group test ruff check lazy_hippo.py .github/scripts/check_dist_version.py
 
       - name: Type check with ty
         run: uv run --group test ty check lazy_hippo.py
+
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.15
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.15'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+
+      - name: Build distributions
+        run: uv build
+
+      - name: Verify distribution versions
+        run: python .github/scripts/check_dist_version.py --consistent
 
   test:
     runs-on: ubuntu-latest
@@ -58,6 +84,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7

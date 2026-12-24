@@ -184,9 +184,15 @@ lazy-hippo extract --mode audio --audio-output outputs/sound.mka input.mp4
 Audio extraction uses stream copy, so the output container must support the source audio codec. The default Matroska Audio (`.mka`) container supports a broad range of audio codecs. Frame-only options such as `--step` and `--every-frame` are not accepted in audio mode.
 
 ## Contributing
-- Fork the repo, create a feature branch, add tests, and open a PR.
+- Create a feature branch from `master`, add tests, and open a PR targeting `master`.
 - Run unit tests with your preferred test runner (project uses unittest).
 - Keep changes small and focused; update README and add usage examples for new features.
+
+## Releasing
+- Merge release-ready changes into `master`; CI must pass before creating a release tag.
+- Versions come from tags named `vMAJOR.MINOR.PATCH` (for example, `v2.2.0`).
+- To stage a development build, manually run the **Publish to TestPyPI** workflow on `master`.
+- Push a version tag to trigger the PyPI release workflow. It publishes to PyPI, then creates a GitHub Release with generated notes.
 
 ## License
 MIT License
