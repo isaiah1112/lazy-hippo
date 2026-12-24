@@ -1,6 +1,6 @@
 [project]
 name = "lazy-hippo"
-version = "2.1.0"
+dynamic = ["version"]
 description = "Utility for manipulating video files without re-encoding"
 authors = [{ name = "Jesse Almanrode", email = "jesse@almanrode.com" }]
 requires-python = ">=3.11,<3.16"
@@ -21,8 +21,14 @@ include = ["lazy_hippo.py"]
 [tool.hatch.build.targets.wheel]
 include = ["lazy_hippo.py"]
 
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.version.raw-options]
+local_scheme = "no-local-version"
+
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [dependency-groups]

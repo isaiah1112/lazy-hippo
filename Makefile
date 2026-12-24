@@ -26,8 +26,8 @@ install:
 
 .PHONY: lint
 lint: uv-init
-	@uv run --group test ruff format --check lazy_hippo.py
-	@uv run --group test ruff check lazy_hippo.py
+	@uv run --group test ruff format --check lazy_hippo.py .github/scripts/check_dist_version.py
+	@uv run --group test ruff check lazy_hippo.py .github/scripts/check_dist_version.py
 	@uv run --group test ty check lazy_hippo.py
 
 .PHONY: test

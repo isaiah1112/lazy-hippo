@@ -13,6 +13,7 @@ Key files:
 - `pyproject.toml` — package metadata, dependencies, and Ruff configuration
 - `Makefile` — install, lint, test, and coverage targets
 - `README.md` — user-facing installation and usage documentation
+- `.github/workflows/` — CI, TestPyPI staging, and PyPI release workflows
 
 ## Python and Environment
 
@@ -23,7 +24,8 @@ Key files:
   ```bash
   uv sync --group test
   uv run --group test pytest
-  uv run --group test ruff check lazy_hippo.py
+  uv run --group test ruff format --check lazy_hippo.py .github/scripts/check_dist_version.py
+  uv run --group test ruff check lazy_hippo.py .github/scripts/check_dist_version.py
   uv run --group test ty check lazy_hippo.py
   ```
 
@@ -62,3 +64,13 @@ Key files:
 
 - Ruff is configured in `pyproject.toml` with `E`, `F`, `B`, `UP`, `SIM`, and `I`; `E501` and `F401` are ignored.
 - Keep changes focused, follow existing formatting and patterns, and update the README when user-facing behavior changes.
+
+## Branching and Releases
+
+- `master` is the production branch. Work on feature branches and submit pull requests targeting `master`; do not use long-lived `develop` or release branches.
+- CI runs on pushes and pull requests to `master`. Require the lint, package, and supported-Python test checks before merging.
+- The project version is derived from Git tags by `hatch-vcs`; do not set or bump a static version in `pyproject.toml`.
+- Stable release tags use `vMAJOR.MINOR.PATCH` (for example, `v2.2.0`) and must point to a commit on `master`.
+- Pushing a stable version tag triggers `.github/workflows/publish-pypi.yml`. It verifies the tag and built wheel/sdist versions, publishes with PyPI Trusted Publishing in the `pypi` environment, then creates a GitHub Release with generated notes.
+- `.github/workflows/publish-testpypi.yml` is run manually from `master` to publish a development build through Trusted Publishing in the `testpypi` environment. TestPyPI versions are immutable, so stage each master commit only once.
+- GitHub Environments named `pypi` and `testpypi` and matching Trusted Publisher registrations must be configured by a repository maintainer; workflows do not use stored PyPI API tokens.
